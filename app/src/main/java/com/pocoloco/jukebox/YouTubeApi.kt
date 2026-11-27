@@ -1,11 +1,15 @@
 package com.pocoloco.jukebox
 
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 class QuotaException : Exception("Limite diário de buscas atingido")
 class UserMessageException(message: String) : Exception(message)
@@ -105,22 +109,40 @@ class YouTubeApi(private val keyProvider: () -> String) {
         val qs = (params + ("key" to key)).entries.joinToString("&") {
             "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}"
         }
-        val conn = URL("https://www.googleapis.com/youtube/v3/$endpoint?$qs").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 8000
+        val req = Request.Builder().url("https://www.googleapis.com/youtube/v3/$endpoint?$qs").build()
         try {
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code == 403 && body.contains("quota", ignoreCase = true)) throw QuotaException()
-            if (code !in 200..299) throw IOException("YouTube API respondeu $code: ${body.take(300)}")
-            return JSONObject(body)
-        } finally {
-            conn.disconnect()
+            http.newCall(req).execute().use { resp ->
+                val body = resp.body?.string() ?: ""
+                if (resp.code == 403 && body.contains("quota", ignoreCase = true)) throw QuotaException()
+                if (!resp.isSuccessful) {
+                    val msg = runCatching { JSONObject(body).getJSONObject("error").optString("message") }.getOrNull()
+                    throw UserMessageException("O YouTube recusou a busca (${resp.code}): ${msg ?: body.take(200)}")
+                }
+                return JSONObject(body)
+            }
+        } catch (e: java.net.UnknownHostException) {
+            throw UserMessageException("O aparelho do bar não conseguiu achar o servidor do YouTube (DNS). Verifique a internet/DNS dele.")
+        } catch (e: java.io.InterruptedIOException) {
+            throw UserMessageException("O YouTube demorou demais para responder. Tente de novo.")
+        } catch (e: IOException) {
+            throw UserMessageException("Falha de conexão com o YouTube: ${e.message}")
         }
     }
 
     companion object {
+        /** IPv4 primeiro: redes com IPv6 quebrado costumam travar as conexões. */
+        private val ipv4FirstDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
+        }
+
+        val http: OkHttpClient = OkHttpClient.Builder()
+            .dns(ipv4FirstDns)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+
         private val durRe = Regex("P(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?")
         private val idRe = Regex("(?:[?&]v=|youtu\\.be/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})")
 

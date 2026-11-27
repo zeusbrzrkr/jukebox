@@ -28,6 +28,8 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
 
                 uri == "/api/state" -> json(QueueManager.toJson())
 
+                uri == "/api/diag" -> json(diagnose())
+
                 uri == "/api/search" -> {
                     val arr = JSONArray()
                     yt.search(p["q"].orEmpty().take(120)).forEach { arr.put(it.toJson()) }
@@ -73,6 +75,28 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
             Log.e("JukeboxServer", "Erro em $uri", e)
             error(Response.Status.INTERNAL_ERROR, "Erro: ${e.message}")
         }
+    }
+
+    /** Abra http://IP:8080/api/diag para ver o que está falhando. */
+    private fun diagnose(): JSONObject {
+        val o = JSONObject()
+        o.put("chaveConfigurada", prefs.apiKey.isNotBlank())
+        o.put("chaveComecaComAIza", prefs.apiKey.startsWith("AIza"))
+        val t0 = System.currentTimeMillis()
+        try {
+            val addrs = java.net.InetAddress.getAllByName("www.googleapis.com").map { it.hostAddress }
+            o.put("dns", "ok (${System.currentTimeMillis() - t0} ms): ${addrs.take(4)}")
+        } catch (e: Exception) {
+            o.put("dns", "FALHOU (${System.currentTimeMillis() - t0} ms): $e")
+        }
+        val t1 = System.currentTimeMillis()
+        try {
+            val v = yt.video("dQw4w9WgXcQ")
+            o.put("youtube", "ok (${System.currentTimeMillis() - t1} ms): ${v?.title}")
+        } catch (e: Exception) {
+            o.put("youtube", "FALHOU (${System.currentTimeMillis() - t1} ms): ${e.message}")
+        }
+        return o
     }
 
     private fun html(s: String): Response =

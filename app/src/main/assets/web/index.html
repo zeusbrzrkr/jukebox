@@ -94,7 +94,12 @@ function toast(msg, err) {
 
 async function api(path, params = {}, method = 'GET') {
   const qs = new URLSearchParams(params).toString();
-  const r = await fetch(path + (qs ? '?' + qs : ''), { method });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 35000);
+  let r;
+  try { r = await fetch(path + (qs ? '?' + qs : ''), { method, signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'Demorou demais. Tente de novo.' : 'Sem conexão com o aparelho do bar. Você está no Wi-Fi do bar?'); }
+  finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({ error: 'Resposta inválida' }));
   if (!r.ok) throw Object.assign(new Error(j.error || 'Erro'), { status: r.status });
   return j;
