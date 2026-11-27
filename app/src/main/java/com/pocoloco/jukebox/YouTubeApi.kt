@@ -1,6 +1,8 @@
 package com.pocoloco.jukebox
 
 import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.dnsoverhttps.DnsOverHttps
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -131,9 +133,30 @@ class YouTubeApi(private val keyProvider: () -> String) {
 
     companion object {
         /** IPv4 primeiro: redes com IPv6 quebrado costumam travar as conexões. */
+        /** DNS do Google via HTTPS, usado quando o DNS do aparelho falha. Conecta direto por IP. */
+        private val doh: Dns by lazy {
+            DnsOverHttps.Builder()
+                .client(OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).build())
+                .url("https://dns.google/dns-query".toHttpUrl())
+                .bootstrapDnsHosts(
+                    InetAddress.getByName("8.8.8.8"),
+                    InetAddress.getByName("8.8.4.4"),
+                )
+                .includeIPv6(false)
+                .build()
+        }
+
+        @Volatile var lastDnsSource = "nenhuma busca ainda"
+
         private val ipv4FirstDns = object : Dns {
-            override fun lookup(hostname: String): List<InetAddress> =
-                Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
+            override fun lookup(hostname: String): List<InetAddress> {
+                val addrs = try {
+                    Dns.SYSTEM.lookup(hostname).also { lastDnsSource = "DNS do aparelho" }
+                } catch (e: java.net.UnknownHostException) {
+                    doh.lookup(hostname).also { lastDnsSource = "DNS do Google (reserva)" }
+                }
+                return addrs.sortedBy { if (it is Inet4Address) 0 else 1 }
+            }
         }
 
         val http: OkHttpClient = OkHttpClient.Builder()

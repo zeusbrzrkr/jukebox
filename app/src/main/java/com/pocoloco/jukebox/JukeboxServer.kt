@@ -93,6 +93,7 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
         try {
             val v = yt.video("dQw4w9WgXcQ")
             o.put("youtube", "ok (${System.currentTimeMillis() - t1} ms): ${v?.title}")
+            o.put("dnsUsado", YouTubeApi.lastDnsSource)
         } catch (e: Exception) {
             o.put("youtube", "FALHOU (${System.currentTimeMillis() - t1} ms): ${e.message}")
         }
