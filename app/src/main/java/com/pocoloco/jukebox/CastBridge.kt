@@ -19,6 +19,8 @@ object CastBridge {
 
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var session: CastSession? = null
+    // Atualizado só na thread principal; pode ser lido de qualquer thread (site, serviço).
+    @Volatile private var connected = false
     private var initialized = false
 
     @Volatile var joinUrl: String = ""
@@ -35,7 +37,10 @@ object CastBridge {
         override fun onSessionResuming(s: CastSession, sessionId: String) {}
         override fun onSessionResumed(s: CastSession, wasSuspended: Boolean) = bind(s)
         override fun onSessionResumeFailed(s: CastSession, error: Int) = unbind()
-        override fun onSessionSuspended(s: CastSession, reason: Int) {}
+        override fun onSessionSuspended(s: CastSession, reason: Int) {
+            connected = false
+            statusListeners.forEach { runCatching { it() } }
+        }
     }
 
     fun init(context: Context) {
@@ -46,10 +51,11 @@ object CastBridge {
         sm.currentCastSession?.let { bind(it) }
     }
 
-    fun isConnected(): Boolean = session?.isConnected == true
+    fun isConnected(): Boolean = connected
 
     private fun bind(s: CastSession) {
         session = s
+        connected = true
         try {
             s.setMessageReceivedCallbacks(NS, Cast.MessageReceivedCallback { _, _, msg -> onMessage(msg) })
         } catch (e: Exception) {
@@ -61,6 +67,7 @@ object CastBridge {
 
     private fun unbind() {
         session = null
+        connected = false
         statusListeners.forEach { runCatching { it() } }
     }
 
