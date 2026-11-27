@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jukebox</title>
+<style>
+  :root { --bg:#12100e; --card:#1f1b17; --line:#2f2924; --txt:#f5efe8; --mut:#a8998a; --acc:#f59e0b; --acc2:#c2410c; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding-bottom:40px; }
+  header { padding:18px 16px 10px; position:sticky; top:0; background:linear-gradient(var(--bg) 85%, transparent); z-index:5; }
+  h1 { margin:0 0 10px; font-size:22px; letter-spacing:.2px; }
+  h1 small { color:var(--acc); font-weight:600; font-size:13px; display:block; text-transform:uppercase; letter-spacing:1.5px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:1.2px; color:var(--mut); margin:22px 16px 8px; }
+  form { display:flex; gap:8px; }
+  input { flex:1; min-width:0; background:var(--card); border:1px solid var(--line); color:var(--txt); border-radius:12px; padding:12px 14px; font-size:16px; }
+  input:focus { outline:2px solid var(--acc); border-color:transparent; }
+  button { background:var(--acc); color:#1a1206; border:0; border-radius:12px; padding:12px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+  button.ghost { background:var(--card); color:var(--txt); border:1px solid var(--line); }
+  button.small { padding:8px 11px; font-size:14px; border-radius:10px; }
+  button:disabled { opacity:.5; }
+  .name { margin-top:8px; display:flex; gap:8px; align-items:center; color:var(--mut); font-size:14px; }
+  .name input { padding:8px 12px; font-size:15px; }
+  .list { margin:0 12px; }
+  .item { display:flex; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:8px; margin-bottom:8px; }
+  .item img { width:96px; height:54px; object-fit:cover; border-radius:8px; flex:none; background:#000; }
+  .meta { flex:1; min-width:0; }
+  .t { font-weight:600; font-size:15px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .s { color:var(--mut); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .now { margin:0 12px; background:linear-gradient(135deg,#3a1d0b,#1f1b17); border:1px solid #5a3415; border-radius:16px; padding:12px; display:flex; gap:12px; align-items:center; }
+  .now img { width:120px; height:68px; object-fit:cover; border-radius:10px; flex:none; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; color:#1a1206; background:var(--acc); border-radius:6px; padding:1px 6px; margin-bottom:4px; }
+  .empty { color:var(--mut); margin:0 16px; font-size:15px; }
+  .admin { margin:0 12px; display:flex; gap:8px; flex-wrap:wrap; }
+  .actions { display:flex; gap:4px; flex:none; }
+  .pos { color:var(--acc); font-weight:700; width:22px; text-align:center; flex:none; }
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%) translateY(120px); background:#fff; color:#111; padding:12px 18px; border-radius:12px; font-weight:600; transition:transform .25s; max-width:90vw; text-align:center; z-index:20; box-shadow:0 10px 30px #0008; }
+  #toast.show { transform:translateX(-50%) translateY(0); }
+  #toast.err { background:var(--bad); color:#fff; }
+  .offline { margin:8px 12px 0; padding:8px 12px; border-radius:10px; background:#3b1111; color:#fecaca; font-size:14px; display:none; }
+  #login { margin:16px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1><small id="mode">Jukebox</small><span id="bar">Peça sua música</span></h1>
+  <form id="searchForm" autocomplete="off">
+    <input id="q" type="search" placeholder="Música ou artista (ou cole um link)" enterkeyhint="search">
+    <button type="submit">Buscar</button>
+  </form>
+  <div class="name">Seu nome: <input id="name" maxlength="24" placeholder="opcional"></div>
+</header>
+
+<div id="login">
+  <form id="loginForm"><input id="pw" type="password" placeholder="Senha do dono"><button>Entrar</button></form>
+</div>
+
+<div id="resultsBox" style="display:none">
+  <h2>Resultados</h2>
+  <div class="list" id="results"></div>
+</div>
+
+<div class="offline" id="offline">A TV não está conectada agora. As músicas ficam na fila e tocam quando conectar.</div>
+
+<h2>Tocando agora</h2>
+<div id="now"></div>
+
+<div id="adminBox" style="display:none">
+  <h2>Controles</h2>
+  <div class="admin">
+    <button id="aPause" class="ghost">⏯ Pausar</button>
+    <button id="aSkip" class="ghost">⏭ Pular</button>
+    <button id="aClear" class="ghost">🗑 Limpar fila</button>
+  </div>
+</div>
+
+<h2>A seguir</h2>
+<div class="list" id="queue"></div>
+
+<div id="toast"></div>
+
+<script>
+const isAdmin = location.pathname === '/admin';
+let pw = sessionStorage.getItem('pw') || '';
+let state = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => { s = +s || 0; if (!s) return ''; const m = Math.floor(s/60), r = String(s%60).padStart(2,'0'); return m >= 60 ? `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}:${r}` : `${m}:${r}`; };
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3200);
+}
+
+async function api(path, params = {}, method = 'GET') {
+  const qs = new URLSearchParams(params).toString();
+  const r = await fetch(path + (qs ? '?' + qs : ''), { method });
+  const j = await r.json().catch(() => ({ error: 'Resposta inválida' }));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Erro'), { status: r.status });
+  return j;
+}
+
+$('#name').value = localStorage.getItem('name') || '';
+$('#name').addEventListener('change', e => localStorage.setItem('name', e.target.value.trim()));
+
+$('#searchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('#q').value.trim(); if (!q) return;
+  $('#q').blur();
+  const box = $('#results'); $('#resultsBox').style.display = '';
+  box.innerHTML = '<p class="empty">Buscando…</p>';
+  try {
+    const { results } = await api('/api/search', { q });
+    if (!results.length) { box.innerHTML = '<p class="empty">Nada encontrado. Tente outro nome.</p>'; return; }
+    box.innerHTML = results.map(v => `
+      <div class="item">
+        <img src="${esc(v.thumb)}" alt="" loading="lazy">
+        <div class="meta"><div class="t">${esc(v.title)}</div><div class="s">${esc(v.channel)} ${v.duration ? '· ' + fmt(v.duration) : ''}</div></div>
+        <button class="small" data-id="${esc(v.videoId)}">+ Fila</button>
+      </div>`).join('');
+  } catch (err) { box.innerHTML = `<p class="empty">${esc(err.message)}</p>`; }
+});
+
+$('#results').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  b.disabled = true;
+  try {
+    const j = await api('/api/add', { videoId: b.dataset.id, name: $('#name').value.trim() }, 'POST');
+    render(j);
+    toast(j.position === 0 ? 'Vai tocar agora! 🎶' : `Adicionada! Posição ${j.position} na fila`);
+    b.textContent = '✓';
+  } catch (err) { toast(err.message, true); b.disabled = false; }
+});
+
+function render(s) {
+  state = s;
+  if (s.barName) { $('#bar').textContent = s.barName; document.title = s.barName + ' · Jukebox'; }
+  $('#offline').style.display = s.connected ? 'none' : 'block';
+  const c = s.current;
+  $('#now').innerHTML = c ? `
+    <div class="now"><img src="${esc(c.thumb)}" alt="">
+      <div class="meta"><span class="badge">${s.paused ? 'PAUSADO' : 'AO VIVO'}</span>
+      <div class="t">${esc(c.title)}</div><div class="s">pedida por ${esc(c.addedBy)}</div></div></div>`
+    : '<p class="empty">Nada tocando. Que tal começar? ☝️</p>';
+  $('#aPause').textContent = s.paused ? '▶ Continuar' : '⏸ Pausar';
+  $('#queue').innerHTML = s.queue.length ? s.queue.map((t, i) => `
+    <div class="item"><span class="pos">${i + 1}</span>
+      <img src="${esc(t.thumb)}" alt="" loading="lazy">
+      <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.addedBy)} ${t.duration ? '· ' + fmt(t.duration) : ''}</div></div>
+      ${isAdmin && pw ? `<div class="actions">
+        <button class="small ghost" data-a="top" data-id="${t.id}" title="Tocar a seguir">⤒</button>
+        <button class="small ghost" data-a="up" data-id="${t.id}">↑</button>
+        <button class="small ghost" data-a="down" data-id="${t.id}">↓</button>
+        <button class="small ghost" data-a="remove" data-id="${t.id}">✕</button></div>` : ''}
+    </div>`).join('') : '<p class="empty">Fila vazia.</p>';
+}
+
+async function poll() {
+  try { render(await api('/api/state')); } catch (e) {}
+}
+
+async function admin(cmd, extra = {}) {
+  try { render(await api('/api/admin/' + cmd, { pw, ...extra }, 'POST')); }
+  catch (err) {
+    if (err.status === 401) { pw = ''; sessionStorage.removeItem('pw'); showLogin(); }
+    toast(err.message, true);
+  }
+}
+
+function showLogin() { $('#login').style.display = 'block'; $('#adminBox').style.display = 'none'; }
+
+if (isAdmin) {
+  $('#mode').textContent = 'Painel do dono';
+  if (!pw) showLogin(); else $('#adminBox').style.display = '';
+  $('#loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    pw = $('#pw').value;
+    try {
+      await api('/api/admin/check', { pw }, 'POST');
+      sessionStorage.setItem('pw', pw);
+      $('#login').style.display = 'none'; $('#adminBox').style.display = ''; poll();
+    } catch (err) { pw = ''; toast(err.message, true); }
+  });
+  $('#aPause').onclick = () => admin(state && state.paused ? 'resume' : 'pause');
+  $('#aSkip').onclick = () => admin('skip');
+  $('#aClear').onclick = () => { if (confirm('Limpar toda a fila?')) admin('clear'); };
+  $('#queue').addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (b) admin(b.dataset.a, { id: b.dataset.id });
+  });
+}
+
+poll();
+setInterval(poll, 4000);
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jukebox Receiver</title>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  html, body { margin:0; width:100%; height:100%; background:#000; overflow:hidden; font-family:'Roboto',system-ui,sans-serif; color:#fff; }
+  #player, #player iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  #idle { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:70px;
+          background:radial-gradient(circle at 30% 30%, #3a1d0b, #0d0a08 70%); z-index:3; }
+  #idle .qr { background:#fff; padding:14px; border-radius:20px; }
+  #idle .qr img { width:300px; height:300px; display:block; image-rendering:pixelated; }
+  #idle h1 { font-size:58px; margin:0 0 10px; }
+  #idle p { font-size:30px; margin:0; color:#f5d7b5; }
+  #idle .url { font-size:22px; color:#a8998a; margin-top:18px; }
+  #side { position:absolute; right:28px; bottom:28px; z-index:4; display:none; align-items:flex-end; gap:16px; }
+  #side .card { background:rgba(10,8,6,.82); border-radius:16px; padding:14px 18px; max-width:420px; }
+  #side .lbl { color:#f59e0b; font-size:15px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; margin-bottom:6px; }
+  #side ol { margin:0; padding-left:22px; font-size:18px; line-height:1.45; }
+  #side li span { color:#a8998a; font-size:15px; }
+  #side .qr { background:#fff; padding:8px; border-radius:12px; text-align:center; color:#111; font-size:13px; font-weight:700; }
+  #side .qr img { width:130px; height:130px; display:block; image-rendering:pixelated; }
+  #np { position:absolute; left:28px; top:28px; z-index:4; background:rgba(10,8,6,.82); border-radius:14px; padding:12px 18px; max-width:60%;
+        transition:opacity .8s; opacity:0; }
+  #np .t { font-size:24px; font-weight:700; }
+  #np .s { font-size:17px; color:#f5d7b5; }
+  #paused { position:absolute; inset:0; z-index:5; display:none; align-items:center; justify-content:center; font-size:64px; background:rgba(0,0,0,.45); }
+</style>
+</head>
+<body>
+<div id="player"></div>
+
+<div id="idle">
+  <div class="qr"><img id="qrBig" alt=""></div>
+  <div>
+    <h1 id="barName">Jukebox</h1>
+    <p>Escaneie o QR code e escolha<br>a próxima música 🎶</p>
+    <div class="url" id="urlBig"></div>
+  </div>
+</div>
+
+<div id="np"><div class="t" id="npTitle"></div><div class="s" id="npBy"></div></div>
+
+<div id="side">
+  <div class="card" id="nextCard"><div class="lbl">A seguir</div><ol id="nextList"></ol></div>
+  <div class="qr"><img id="qrSmall" alt="">Peça a sua!</div>
+</div>
+
+<div id="paused">⏸</div>
+
+<script>
+const NS = 'urn:x-cast:com.pocoloco.jukebox';
+const ctx = cast.framework.CastReceiverContext.getInstance();
+let player = null, ytReady = false, currentId = '', pendingPlay = null, npTimer = null;
+const $ = id => document.getElementById(id);
+
+function send(o) { try { ctx.sendCustomMessage(NS, undefined, o); } catch (e) { console.error(e); } }
+
+function setIdle(on) {
+  $('idle').style.display = on ? 'flex' : 'none';
+  $('side').style.display = on ? 'none' : 'flex';
+}
+
+function showNowPlaying(m) {
+  $('npTitle').textContent = m.title || '';
+  $('npBy').textContent = m.addedBy ? 'pedida por ' + m.addedBy : '';
+  $('np').style.opacity = 1;
+  clearTimeout(npTimer);
+  npTimer = setTimeout(() => $('np').style.opacity = 0, 12000);
+}
+
+function play(m) {
+  if (!ytReady) { pendingPlay = m; return; }
+  currentId = m.videoId;
+  $('paused').style.display = 'none';
+  setIdle(false);
+  player.loadVideoById({ videoId: m.videoId, suggestedQuality: 'hd720' });
+  showNowPlaying(m);
+}
+
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('player', {
+    width: '100%', height: '100%',
+    playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, disablekb: 1, fs: 0 },
+    events: {
+      onReady: () => {
+        ytReady = true;
+        if (pendingPlay) { const p = pendingPlay; pendingPlay = null; play(p); }
+        send({ type: 'ready', videoId: currentId });
+      },
+      onStateChange: e => {
+        if (e.data === YT.PlayerState.ENDED) send({ type: 'ended', videoId: currentId });
+      },
+      onError: e => { console.warn('YT error', e.data); send({ type: 'error', videoId: currentId, code: e.data }); }
+    }
+  });
+}
+// A API do YouTube chama essa função global quando carrega.
+window.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
+
+ctx.addCustomMessageListener(NS, ev => {
+  const m = ev.data || {};
+  switch (m.type) {
+    case 'hello':
+      if (ytReady) send({ type: 'ready', videoId: currentId });
+      break;
+    case 'play': play(m); break;
+    case 'pause': if (player) player.pauseVideo(); $('paused').style.display = 'flex'; break;
+    case 'resume': if (player) player.playVideo(); $('paused').style.display = 'none'; break;
+    case 'stop':
+      currentId = '';
+      if (player && ytReady) player.stopVideo();
+      $('paused').style.display = 'none';
+      setIdle(true);
+      break;
+    case 'info': {
+      if (m.barName) $('barName').textContent = m.barName;
+      if (m.qr) { $('qrBig').src = m.qr; $('qrSmall').src = m.qr; }
+      $('urlBig').textContent = m.url || '';
+      const list = m.upNext || [];
+      $('nextCard').style.display = list.length ? 'block' : 'none';
+      $('nextList').innerHTML = '';
+      list.forEach(t => {
+        const li = document.createElement('li');
+        li.textContent = t.title + ' ';
+        const sp = document.createElement('span'); sp.textContent = '· ' + t.addedBy;
+        li.appendChild(sp); $('nextList').appendChild(li);
+      });
+      if (!m.now) setIdle(true);
+      break;
+    }
+  }
+});
+
+const opts = new cast.framework.CastReceiverOptions();
+opts.disableIdleTimeout = true;      // não fechar quando não houver "mídia" do Cast
+opts.skipPlayersLoad = true;         // usamos o player do YouTube, não o do Cast
+opts.customNamespaces = { [NS]: cast.framework.system.MessageType.JSON };
+ctx.start(opts);
+
+setIdle(true);
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
