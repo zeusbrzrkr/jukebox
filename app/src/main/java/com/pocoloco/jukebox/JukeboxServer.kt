@@ -63,6 +63,7 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
                         "up" -> QueueManager.move(id, -1)
                         "down" -> QueueManager.move(id, +1)
                         "top" -> QueueManager.move(id, -1000)
+                        "moveTo" -> QueueManager.moveTo(id, p["pos"]?.toIntOrNull() ?: 0)
                         "clear" -> QueueManager.clear()
                         else -> return error(Response.Status.NOT_FOUND, "Comando desconhecido.")
                     }

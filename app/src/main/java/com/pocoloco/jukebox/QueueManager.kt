@@ -125,6 +125,16 @@ object QueueManager {
         changed()
     }
 
+    /** Coloca a música na posição [pos] (0 = próxima a tocar). */
+    @Synchronized
+    fun moveTo(id: Long, pos: Int) {
+        val i = queue.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val t = queue.removeAt(i)
+        queue.add(pos.coerceIn(0, queue.size), t)
+        changed()
+    }
+
     @Synchronized
     fun clear() {
         queue.clear()

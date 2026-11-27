@@ -45,6 +45,10 @@
   .ctrls { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:8px; }
   .ctrls button { background:transparent; color:var(--txt); border:1px solid var(--line); border-radius:50%; width:52px; height:52px; padding:0; font-size:20px; }
   .ctrls button.big { width:68px; height:68px; font-size:28px; background:var(--acc); color:#1a1206; border:0; }
+  .handle { touch-action:none; cursor:grab; color:var(--mut); font-size:24px; padding:10px 8px; user-select:none; -webkit-user-select:none; flex:none; }
+  .item.dragging { position:fixed; z-index:30; margin:0; box-shadow:0 14px 40px #000c; border-color:var(--acc); pointer-events:none; opacity:.96; }
+  .placeholder { border:2px dashed var(--acc); border-radius:14px; margin-bottom:8px; background:#f59e0b14; }
+  body.drag-active { user-select:none; -webkit-user-select:none; overflow-anchor:none; }
   .ctrls button.txt { font-size:13px; font-weight:800; }
 </style>
 </head>
@@ -151,6 +155,7 @@ $('#results').addEventListener('click', async e => {
 
 function render(s) {
   state = s;
+  if (drag) { pendingRender = s; return; }
   if (s.barName) { $('#bar').textContent = s.barName; document.title = s.barName + ' · Jukebox'; }
   $('#offline').style.display = s.connected ? 'none' : 'block';
   const c = s.current;
@@ -162,14 +167,13 @@ function render(s) {
   $('#aPause').textContent = s.paused ? '▶' : '⏸';
   syncProgress(s);
   $('#queue').innerHTML = s.queue.length ? s.queue.map((t, i) => `
-    <div class="item"><span class="pos">${i + 1}</span>
+    <div class="item" data-id="${t.id}"><span class="pos">${i + 1}</span>
       <img src="${esc(t.thumb)}" alt="" loading="lazy">
       <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.addedBy)} ${t.duration ? '· ' + fmt(t.duration) : ''}</div></div>
       ${isAdmin && pw ? `<div class="actions">
         <button class="small ghost" data-a="top" data-id="${t.id}" title="Tocar a seguir">⤒</button>
-        <button class="small ghost" data-a="up" data-id="${t.id}">↑</button>
-        <button class="small ghost" data-a="down" data-id="${t.id}">↓</button>
-        <button class="small ghost" data-a="remove" data-id="${t.id}">✕</button></div>` : ''}
+        <button class="small ghost" data-a="remove" data-id="${t.id}" title="Remover">✕</button></div>
+        <div class="handle" data-id="${t.id}" title="Arraste para mudar a posição">☰</div>` : ''}
     </div>`).join('') : '<p class="empty">Fila vazia.</p>';
 }
 
@@ -189,6 +193,71 @@ function tickProgress() {
   $('#tLen').textContent = fmt(Math.floor(prog.len)) || '0:00';
 }
 setInterval(tickProgress, 500);
+
+// ---- Arrastar para reordenar (painel do dono) ----
+let drag = null, pendingRender = null;
+
+$('#queue').addEventListener('pointerdown', e => {
+  const h = e.target.closest('.handle');
+  if (!h || !isAdmin || !pw || drag) return;
+  e.preventDefault();
+  const item = h.closest('.item');
+  const r = item.getBoundingClientRect();
+  const ph = document.createElement('div');
+  ph.className = 'placeholder';
+  ph.style.height = r.height + 'px';
+  item.after(ph);
+  item.classList.add('dragging');
+  item.style.left = r.left + 'px';
+  item.style.width = r.width + 'px';
+  item.style.top = r.top + 'px';
+  document.body.classList.add('drag-active');
+  drag = { item, ph, id: item.dataset.id, offY: e.clientY - r.top, y: e.clientY, from: [...$('#queue').querySelectorAll('.item')].indexOf(item) };
+  if (navigator.vibrate) navigator.vibrate(15);
+  requestAnimationFrame(autoScroll);
+});
+
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  e.preventDefault();
+  drag.y = e.clientY;
+  placeDrag();
+}, { passive: false });
+
+function placeDrag() {
+  drag.item.style.top = (drag.y - drag.offY) + 'px';
+  const others = [...$('#queue').querySelectorAll('.item:not(.dragging)')];
+  const before = others.find(el => { const b = el.getBoundingClientRect(); return drag.y < b.top + b.height / 2; });
+  if (before) { if (drag.ph.nextElementSibling !== before) before.before(drag.ph); }
+  else if (others.length) { const last = others[others.length - 1]; if (last.nextElementSibling !== drag.ph) last.after(drag.ph); }
+}
+
+function autoScroll() {
+  if (!drag) return;
+  const edge = 90, h = window.innerHeight;
+  let dy = 0;
+  if (drag.y < edge) dy = -Math.ceil((edge - drag.y) / 6);
+  else if (drag.y > h - edge) dy = Math.ceil((drag.y - (h - edge)) / 6);
+  if (dy) { window.scrollBy(0, dy); placeDrag(); }
+  requestAnimationFrame(autoScroll);
+}
+
+function endDrag(cancel) {
+  if (!drag) return;
+  const { item, ph, id, from } = drag;
+  const to = [...$('#queue').children].filter(el => el === ph || (el.classList.contains('item') && el !== item)).indexOf(ph);
+  ph.replaceWith(item);
+  item.classList.remove('dragging');
+  item.style.left = item.style.width = item.style.top = '';
+  document.body.classList.remove('drag-active');
+  drag = null;
+  [...$('#queue').querySelectorAll('.pos')].forEach((el, i) => el.textContent = i + 1);
+  if (!cancel && to >= 0 && to !== from) admin('moveTo', { id, pos: to });
+  else if (pendingRender) render(pendingRender);
+  pendingRender = null;
+}
+window.addEventListener('pointerup', () => endDrag(false));
+window.addEventListener('pointercancel', () => endDrag(true));
 
 async function poll() {
   try { render(await api('/api/state')); } catch (e) {}
