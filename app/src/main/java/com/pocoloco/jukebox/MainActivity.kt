@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
 
         btnPause.setOnClickListener { QueueManager.setPaused(!QueueManager.paused) }
         findViewById<Button>(R.id.btnSkip).setOnClickListener { QueueManager.skip() }
+        findViewById<Button>(R.id.btnPrev).setOnClickListener { QueueManager.previous() }
 
         QueueManager.listeners.add(refreshListener)
         CastBridge.statusListeners.add(refreshListener)

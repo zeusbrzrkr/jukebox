@@ -107,6 +107,7 @@ ctx.addCustomMessageListener(NS, ev => {
       break;
     case 'play': play(m); break;
     case 'pause': if (player) player.pauseVideo(); $('paused').style.display = 'flex'; break;
+    case 'seek': if (player && ytReady) player.seekTo(+m.t || 0, true); break;
     case 'resume': if (player) player.playVideo(); $('paused').style.display = 'none'; break;
     case 'stop':
       currentId = '';
@@ -132,6 +133,12 @@ ctx.addCustomMessageListener(NS, ev => {
     }
   }
 });
+
+// Informa o celular do bar sobre o tempo do vídeo, para a barra de progresso.
+setInterval(() => {
+  if (!player || !ytReady || !currentId || !player.getCurrentTime) return;
+  send({ type: 'progress', videoId: currentId, t: player.getCurrentTime() || 0, d: player.getDuration() || 0 });
+}, 2000);
 
 const opts = new cast.framework.CastReceiverOptions();
 opts.disableIdleTimeout = true;      // não fechar quando não houver "mídia" do Cast

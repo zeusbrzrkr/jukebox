@@ -28,6 +28,12 @@ data class Track(
 object QueueManager {
     private val nextId = AtomicLong(1)
     private val queue = mutableListOf<Track>()
+    private val history = mutableListOf<Track>()
+
+    // Progresso informado pelo Chromecast
+    @Volatile private var posSec = 0.0
+    @Volatile private var durSec = 0.0
+    @Volatile private var posAt = 0L
 
     @Volatile var current: Track? = null
         private set
@@ -57,9 +63,46 @@ object QueueManager {
 
     @Synchronized fun skip() = playNextLocked()
 
+    /** Como num player: se já passou de 5s, volta ao início; senão volta para a música anterior. */
+    @Synchronized
+    fun previous() {
+        val c = current
+        if (c != null && currentPosition() > 5) { seek(0.0); return }
+        val prev = history.removeLastOrNull()
+        if (prev == null) { if (c != null) seek(0.0); return }
+        if (c != null) queue.add(0, c)
+        current = prev
+        paused = false
+        resetProgress()
+        CastBridge.play(prev)
+        changed()
+    }
+
+    @Synchronized
+    fun seek(sec: Double) {
+        if (current == null) return
+        val t = if (durSec > 0) sec.coerceIn(0.0, durSec - 1) else sec.coerceAtLeast(0.0)
+        posSec = t; posAt = System.currentTimeMillis()
+        CastBridge.seek(t)
+        changed()
+    }
+
+    @Synchronized fun seekBy(delta: Double) = seek(currentPosition() + delta)
+
+    fun onProgress(videoId: String, pos: Double, dur: Double) {
+        if (current?.videoId != videoId) return
+        posSec = pos; durSec = dur; posAt = System.currentTimeMillis()
+    }
+
+    private fun currentPosition(): Double =
+        if (paused || posAt == 0L) posSec else posSec + (System.currentTimeMillis() - posAt) / 1000.0
+
+    private fun resetProgress() { posSec = 0.0; durSec = (current?.durationSec ?: 0).toDouble(); posAt = 0L }
+
     @Synchronized
     fun setPaused(p: Boolean) {
         if (current == null) return
+        posSec = currentPosition(); posAt = System.currentTimeMillis()
         paused = p
         if (p) CastBridge.pause() else CastBridge.resume()
         changed()
@@ -112,8 +155,10 @@ object QueueManager {
     }
 
     private fun playNextLocked() {
+        current?.let { history.add(it); if (history.size > 50) history.removeAt(0) }
         current = if (queue.isEmpty()) null else queue.removeAt(0)
         paused = false
+        resetProgress()
         val c = current
         if (c != null) CastBridge.play(c) else CastBridge.stop()
         changed()
@@ -136,6 +181,9 @@ object QueueManager {
             .put("connected", CastBridge.isConnected())
             .put("paused", paused)
             .put("current", current?.toJson() ?: JSONObject.NULL)
+            .put("position", currentPosition())
+            .put("length", if (durSec > 0) durSec else (current?.durationSec ?: 0).toDouble())
+            .put("hasPrevious", history.isNotEmpty())
             .put("queue", arr)
     }
 }

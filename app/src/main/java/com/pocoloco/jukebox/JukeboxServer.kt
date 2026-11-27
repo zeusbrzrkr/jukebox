@@ -53,6 +53,10 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
                     when (uri.removePrefix("/api/admin/")) {
                         "check" -> {}
                         "skip" -> QueueManager.skip()
+                        "prev" -> QueueManager.previous()
+                        "seek" -> QueueManager.seek(p["t"]?.toDoubleOrNull() ?: 0.0)
+                        "back10" -> QueueManager.seekBy(-10.0)
+                        "fwd10" -> QueueManager.seekBy(+10.0)
                         "pause" -> QueueManager.setPaused(true)
                         "resume" -> QueueManager.setPaused(false)
                         "remove" -> QueueManager.remove(id)

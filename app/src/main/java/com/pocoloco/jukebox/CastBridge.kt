@@ -71,6 +71,7 @@ object CastBridge {
             "ready" -> QueueManager.onReceiverReady(videoId)
             "ended" -> QueueManager.onReceiverEnded(videoId)
             "error" -> QueueManager.onReceiverError(videoId)
+            "progress" -> QueueManager.onProgress(videoId, o.optDouble("t", 0.0), o.optDouble("d", 0.0))
         }
     }
 
@@ -93,6 +94,7 @@ object CastBridge {
     fun stop() = send(JSONObject().put("type", "stop"))
     fun pause() = send(JSONObject().put("type", "pause"))
     fun resume() = send(JSONObject().put("type", "resume"))
+    fun seek(sec: Double) = send(JSONObject().put("type", "seek").put("t", sec))
 
     fun sendInfo(now: Track?, upNext: List<Track>, barName: String) {
         val next = JSONArray()

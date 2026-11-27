@@ -39,6 +39,13 @@
   #toast.err { background:var(--bad); color:#fff; }
   .offline { margin:8px 12px 0; padding:8px 12px; border-radius:10px; background:#3b1111; color:#fecaca; font-size:14px; display:none; }
   #login { margin:16px; display:none; }
+  .player { margin:10px 12px 0; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
+  .bar { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .bar input[type=range] { flex:1; padding:0; accent-color:var(--acc); background:transparent; border:0; height:28px; }
+  .ctrls { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:8px; }
+  .ctrls button { background:transparent; color:var(--txt); border:1px solid var(--line); border-radius:50%; width:52px; height:52px; padding:0; font-size:20px; }
+  .ctrls button.big { width:68px; height:68px; font-size:28px; background:var(--acc); color:#1a1206; border:0; }
+  .ctrls button.txt { font-size:13px; font-weight:800; }
 </style>
 </head>
 <body>
@@ -66,12 +73,17 @@
 <div id="now"></div>
 
 <div id="adminBox" style="display:none">
-  <h2>Controles</h2>
-  <div class="admin">
-    <button id="aPause" class="ghost">⏯ Pausar</button>
-    <button id="aSkip" class="ghost">⏭ Pular</button>
-    <button id="aClear" class="ghost">🗑 Limpar fila</button>
+  <div class="player">
+    <div class="bar"><span id="tCur">0:00</span><input id="seek" type="range" min="0" max="0" step="1" value="0"><span id="tLen">0:00</span></div>
+    <div class="ctrls">
+      <button id="aPrev" title="Anterior">⏮</button>
+      <button id="aBack" class="txt" title="Voltar 10s">-10</button>
+      <button id="aPause" class="big" title="Play/Pausa">⏸</button>
+      <button id="aFwd" class="txt" title="Avançar 10s">+10</button>
+      <button id="aSkip" title="Próxima">⏭</button>
+    </div>
   </div>
+  <div class="admin" style="margin-top:10px"><button id="aClear" class="ghost small">🗑 Limpar fila</button></div>
 </div>
 
 <h2>A seguir</h2>
@@ -147,7 +159,8 @@ function render(s) {
       <div class="meta"><span class="badge">${s.paused ? 'PAUSADO' : 'AO VIVO'}</span>
       <div class="t">${esc(c.title)}</div><div class="s">pedida por ${esc(c.addedBy)}</div></div></div>`
     : '<p class="empty">Nada tocando. Que tal começar? ☝️</p>';
-  $('#aPause').textContent = s.paused ? '▶ Continuar' : '⏸ Pausar';
+  $('#aPause').textContent = s.paused ? '▶' : '⏸';
+  syncProgress(s);
   $('#queue').innerHTML = s.queue.length ? s.queue.map((t, i) => `
     <div class="item"><span class="pos">${i + 1}</span>
       <img src="${esc(t.thumb)}" alt="" loading="lazy">
@@ -159,6 +172,23 @@ function render(s) {
         <button class="small ghost" data-a="remove" data-id="${t.id}">✕</button></div>` : ''}
     </div>`).join('') : '<p class="empty">Fila vazia.</p>';
 }
+
+// Barra de progresso: usa a última posição informada e avança sozinha entre as atualizações.
+let prog = { pos: 0, len: 0, at: 0, paused: true, has: false }, seeking = false;
+function syncProgress(s) {
+  prog = { pos: +s.position || 0, len: +s.length || 0, at: Date.now(), paused: !!s.paused || !s.current, has: !!s.current };
+  tickProgress();
+}
+function tickProgress() {
+  if (!isAdmin || seeking) return;
+  let pos = prog.pos + (prog.paused ? 0 : (Date.now() - prog.at) / 1000);
+  if (prog.len) pos = Math.min(pos, prog.len);
+  const sk = $('#seek');
+  sk.max = Math.max(1, Math.floor(prog.len)); sk.value = Math.floor(pos); sk.disabled = !prog.has;
+  $('#tCur').textContent = fmt(Math.floor(pos)) || '0:00';
+  $('#tLen').textContent = fmt(Math.floor(prog.len)) || '0:00';
+}
+setInterval(tickProgress, 500);
 
 async function poll() {
   try { render(await api('/api/state')); } catch (e) {}
@@ -188,6 +218,12 @@ if (isAdmin) {
   });
   $('#aPause').onclick = () => admin(state && state.paused ? 'resume' : 'pause');
   $('#aSkip').onclick = () => admin('skip');
+  $('#aPrev').onclick = () => admin('prev');
+  $('#aBack').onclick = () => admin('back10');
+  $('#aFwd').onclick = () => admin('fwd10');
+  const sk = $('#seek');
+  sk.addEventListener('input', () => { seeking = true; $('#tCur').textContent = fmt(sk.value) || '0:00'; });
+  sk.addEventListener('change', () => { seeking = false; admin('seek', { t: sk.value }); });
   $('#aClear').onclick = () => { if (confirm('Limpar toda a fila?')) admin('clear'); };
   $('#queue').addEventListener('click', e => {
     const b = e.target.closest('button[data-a]'); if (b) admin(b.dataset.a, { id: b.dataset.id });
