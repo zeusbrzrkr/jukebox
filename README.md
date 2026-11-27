@@ -58,7 +58,7 @@
 ---
 
 ## Para usar no dia a dia
-- O aparelho do bar precisa ficar **carregando, com o app aberto** e no **mesmo Wi-Fi dos clientes**.
+- O aparelho do bar precisa ficar **carregando** e no **mesmo Wi-Fi dos clientes**. Pode minimizar o app: ele segue funcionando enquanto a notificação "Jukebox ativo" aparecer. Em Configurações → Apps → Jukebox → Bateria, escolha **Sem restrições**.
 - ⚠ **Wi-Fi de visitantes:** muitos roteadores isolam os aparelhos da rede de visitantes ("isolamento de AP" ou "client isolation"). Se os clientes escanearem o QR e a página não abrir, coloque o aparelho do bar e o Chromecast na mesma rede dos clientes e desligue esse isolamento no roteador.
 - Deixe o IP do aparelho fixo (reserva de DHCP no roteador). Assim o QR code impresso não muda.
 - A cota grátis da API dá cerca de **100 buscas novas por dia**. Buscas repetidas não gastam cota. Se a cota acabar, a página avisa e o cliente pode colar o link do YouTube na própria busca, o que gasta quase nada.

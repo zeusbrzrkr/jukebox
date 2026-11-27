@@ -1,6 +1,14 @@
 package com.pocoloco.jukebox
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
@@ -8,14 +16,15 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.mediarouter.app.MediaRouteButton
 import com.google.android.gms.cast.framework.CastButtonFactory
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        const val PORT = 8080
-        private var server: JukeboxServer? = null
+        const val PORT = JukeboxService.PORT
     }
 
     private lateinit var prefs: Prefs
@@ -39,7 +48,9 @@ class MainActivity : AppCompatActivity() {
         CastButtonFactory.setUpMediaRouteButton(applicationContext, findViewById<MediaRouteButton>(R.id.castButton))
         CastBridge.init(this)
 
-        startServer()
+        askNotificationPermission()
+        JukeboxService.start(this)
+        askBatteryExemption()
         setupQr()
         setupSettings()
 
@@ -51,18 +62,37 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Se o jukebox foi desligado pela notificação, reabrir o app liga de novo.
+        if (!JukeboxService.running) JukeboxService.start(this)
+        refresh()
+    }
+
     override fun onDestroy() {
         QueueManager.listeners.remove(refreshListener)
         CastBridge.statusListeners.remove(refreshListener)
         super.onDestroy()
     }
 
-    private fun startServer() {
-        if (server != null) return
-        try {
-            server = JukeboxServer(this, PORT).also { it.start(5000, false) }
-        } catch (e: Exception) {
-            Toast.makeText(this, "Não consegui abrir a porta $PORT: ${e.message}", Toast.LENGTH_LONG).show()
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    /** Pede para o Android não "economizar bateria" matando o jukebox em segundo plano. */
+    @SuppressLint("BatteryLife")
+    private fun askBatteryExemption() {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:$packageName"))
+            )
         }
     }
 
@@ -115,10 +145,14 @@ class MainActivity : AppCompatActivity() {
         btnPause.text = if (QueueManager.paused) "Continuar" else "Pausar"
 
         val hint = findViewById<TextView>(R.id.hint)
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
         hint.text = when {
+            JukeboxService.startError != null -> "⚠ ${JukeboxService.startError}"
             prefs.receiverAppId.isBlank() -> "⚠ Falta o ID do app receptor do Cast. Veja o passo 4 do guia."
             prefs.apiKey.isBlank() -> "⚠ Falta a chave da API do YouTube. Sem ela os clientes não conseguem adicionar músicas."
-            else -> "Mantenha este aparelho carregando, com o app aberto e no mesmo Wi-Fi dos clientes."
+            !pm.isIgnoringBatteryOptimizations(packageName) ->
+                "⚠ A economia de bateria pode desligar o jukebox em segundo plano. Libere em Configurações → Apps → Jukebox → Bateria → Sem restrições."
+            else -> "Pode minimizar o app. Ele continua funcionando enquanto a notificação \"Jukebox ativo\" estiver aparecendo. Deixe o aparelho carregando e no mesmo Wi-Fi dos clientes."
         }
     }
 }
