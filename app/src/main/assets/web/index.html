@@ -56,7 +56,7 @@
 </head>
 <body>
 <header>
-  <h1><img class="logo" src="/logo.png" alt="" onerror="this.remove()"><span><small id="mode">Jukebox</small><span id="bar">Peça sua música</span></span></h1>
+  <h1><img class="logo" src="logo.png" alt="" onerror="this.remove()"><span><small id="mode">Jukebox</small><span id="bar">Peça sua música</span></span></h1>
   <form id="searchForm" autocomplete="off">
     <input id="q" type="search" placeholder="Música ou artista (ou cole um link)" enterkeyhint="search">
     <button type="submit">Buscar</button>
@@ -99,7 +99,16 @@
 <div id="toast"></div>
 
 <script>
-const isAdmin = location.pathname === '/admin';
+// Modo nuvem: página aberta pelo link ...github.io/jukebox/?festa=CODIGO
+const qp = new URLSearchParams(location.search);
+const FESTA = (qp.get('festa') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const CLOUD = !!FESTA;
+const DB = 'https://jukebox1pocoloco-default-rtdb.firebaseio.com/festas/' + FESTA;
+const isAdmin = CLOUD ? qp.get('admin') === '1' : location.pathname === '/admin';
+if (!CLOUD && location.hostname.endsWith('github.io')) {
+  document.body.innerHTML = '<p style="padding:40px 20px;font-size:20px;text-align:center">🎶 Escaneie o QR code da festa para pedir músicas.</p>';
+  throw new Error('sem código da festa');
+}
 let pw = sessionStorage.getItem('pw') || '';
 let state = null;
 const $ = s => document.querySelector(s);
@@ -111,7 +120,48 @@ function toast(msg, err) {
   clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3200);
 }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function sha256(txt) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Nuvem: o pedido vai para o Firebase; o celular do Jukebox executa e devolve a resposta.
+async function cloudApi(path, params) {
+  if (path === '/api/state') {
+    const r = await fetch(DB + '/state.json', { cache: 'no-store' });
+    const j = await r.json();
+    if (!j) throw new Error('Festa não encontrada. Confira o QR code.');
+    if (j.updatedAt && Date.now() - j.updatedAt > 90000) { j.offline = true; j.connected = false; }
+    return j;
+  }
+  params = { ...params };
+  if ('pw' in params) { params.pwh = await sha256(params.pw + ':' + FESTA); delete params.pw; }
+  for (const k in params) params[k] = String(params[k]);
+  let name;
+  try {
+    const r = await fetch(DB + '/cmds.json', { method: 'POST', body: JSON.stringify({ path, params, at: { '.sv': 'timestamp' } }) });
+    if (!r.ok) throw 0;
+    name = (await r.json()).name;
+  } catch (e) { throw new Error('Sem conexão com a internet.'); }
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30000) {
+    await sleep(700);
+    try {
+      const res = await (await fetch(DB + '/results/' + name + '.json', { cache: 'no-store' })).json();
+      if (res) {
+        fetch(DB + '/results/' + name + '.json', { method: 'DELETE' });
+        if (res.code !== 200) throw Object.assign(new Error((res.body && res.body.error) || 'Erro'), { status: res.code });
+        return res.body;
+      }
+    } catch (e) { if (e.status) throw e; }
+  }
+  fetch(DB + '/cmds/' + name + '.json', { method: 'DELETE' });
+  throw new Error('O Jukebox não respondeu. O celular dele está ligado e com internet?');
+}
+
 async function api(path, params = {}, method = 'GET') {
+  if (CLOUD) return cloudApi(path, params);
   const qs = new URLSearchParams(params).toString();
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 35000);
@@ -161,6 +211,9 @@ function render(s) {
   if (drag) { pendingRender = s; return; }
   if (s.version) $('#ver').textContent = 'versão ' + s.version;
   if (s.barName) { $('#bar').textContent = s.barName; document.title = s.barName + ' · Jukebox'; }
+  $('#offline').textContent = s.offline
+    ? 'O celular do Jukebox está sem internet ou desligado. Os pedidos voltam a funcionar quando ele reconectar.'
+    : 'A TV não está conectada agora. As músicas ficam na fila e tocam quando conectar.';
   $('#offline').style.display = s.connected ? 'none' : 'block';
   const c = s.current;
   $('#now').innerHTML = c ? `
@@ -304,7 +357,7 @@ if (isAdmin) {
 }
 
 poll();
-setInterval(poll, 4000);
+setInterval(poll, isAdmin ? 2500 : 4000);
 </script>
 </body>
 </html>

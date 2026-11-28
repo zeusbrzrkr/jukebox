@@ -2,7 +2,7 @@ package com.pocoloco.jukebox
 
 import android.content.Context
 
-const val APP_VERSION = "2.0"
+const val APP_VERSION = "3.0"
 const val YOUTUBE_RECEIVER_ID = "233637DE"
 
 class Prefs(context: Context) {
@@ -24,6 +24,15 @@ class Prefs(context: Context) {
     var youtubeTvMode: Boolean
         get() = sp.getBoolean("youtubeTvMode", true)
         set(v) = sp.edit().putBoolean("youtubeTvMode", v).apply()
+
+    /** Modo nuvem: link fixo na internet (GitHub Pages + Firebase). */
+    var cloudEnabled: Boolean
+        get() = sp.getBoolean("cloudEnabled", false)
+        set(v) = sp.edit().putBoolean("cloudEnabled", v).apply()
+
+    var partyCode: String
+        get() = sp.getString("partyCode", null) ?: CloudSync.newCode().also { partyCode = it }
+        set(v) = sp.edit().putString("partyCode", v).apply()
 
     var barName: String
         get() = sp.getString("barName", "1 Poço Loco") ?: "1 Poço Loco"

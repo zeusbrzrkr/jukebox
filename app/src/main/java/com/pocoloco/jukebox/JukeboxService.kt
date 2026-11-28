@@ -76,6 +76,8 @@ class JukeboxService : Service() {
             setReferenceCounted(false); acquire()
         }
 
+        CloudSync.start(this)
+
         QueueManager.listeners.add(updateListener)
         CastBridge.statusListeners.add(updateListener)
         running = true
@@ -91,6 +93,7 @@ class JukeboxService : Service() {
 
     override fun onDestroy() {
         running = false
+        CloudSync.stop()
         QueueManager.listeners.remove(updateListener)
         CastBridge.statusListeners.remove(updateListener)
         runCatching { server?.stop() }

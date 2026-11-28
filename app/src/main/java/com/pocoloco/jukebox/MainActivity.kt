@@ -98,16 +98,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupQr() {
-        val ip = Util.localIp()
         val urlView = findViewById<TextView>(R.id.joinUrl)
-        if (ip == null) {
-            urlView.text = "Conecte este aparelho ao Wi-Fi do bar e reabra o app."
-            return
+        val qr = findViewById<ImageView>(R.id.qr)
+        val ip = Util.localIp()
+        val localUrl = ip?.let { "http://$it:$PORT" }
+        val url: String
+        val text: String
+        if (prefs.cloudEnabled) {
+            val code = prefs.partyCode
+            url = CloudSync.guestUrl(code)
+            text = "Código da festa: $code\n$url\nPainel do dono: ${CloudSync.adminUrl(code)}" +
+                (localUrl?.let { "\n(Rede local também funciona: $it)" } ?: "")
+        } else {
+            if (localUrl == null) {
+                urlView.text = "Conecte este aparelho ao Wi-Fi do bar e reabra o app."
+                qr.setImageBitmap(null)
+                return
+            }
+            url = localUrl
+            text = "$url\nPainel do dono: $url/admin"
         }
-        val url = "http://$ip:$PORT"
-        urlView.text = "$url\nPainel do dono: $url/admin"
+        urlView.text = text
         CastBridge.joinUrl = url
-        findViewById<ImageView>(R.id.qr).setImageBitmap(Util.qrBitmap(url, 600))
+        qr.setImageBitmap(Util.qrBitmap(url, 600))
         CastBridge.qrDataUrl = Util.toDataUrl(Util.qrBitmap(url, 240))
     }
 
@@ -116,6 +129,19 @@ class MainActivity : AppCompatActivity() {
         val apiKey = findViewById<EditText>(R.id.apiKey)
         val receiverId = findViewById<EditText>(R.id.receiverId)
         val adminPw = findViewById<EditText>(R.id.adminPw)
+        val cloud = findViewById<android.widget.CheckBox>(R.id.cloudEnabled)
+        val codeView = findViewById<TextView>(R.id.partyCode)
+        cloud.isChecked = prefs.cloudEnabled
+        codeView.text = "Código da festa: ${prefs.partyCode}"
+        findViewById<Button>(R.id.btnNewCode).setOnClickListener {
+            val old = prefs.partyCode
+            prefs.partyCode = CloudSync.newCode()
+            CloudSync.deleteParty(old)
+            codeView.text = "Código da festa: ${prefs.partyCode}"
+            CloudSync.start(this)
+            setupQr()
+            Toast.makeText(this, "Novo código: ${prefs.partyCode}. O QR antigo parou de funcionar.", Toast.LENGTH_LONG).show()
+        }
         val modeYoutube = findViewById<android.widget.RadioButton>(R.id.modeYoutube)
         val modeBar = findViewById<android.widget.RadioButton>(R.id.modeBar)
         if (prefs.youtubeTvMode) modeYoutube.isChecked = true else modeBar.isChecked = true
@@ -128,6 +154,9 @@ class MainActivity : AppCompatActivity() {
             val idChanged = receiverId.text.toString().trim().uppercase() != prefs.receiverAppId ||
                 modeYoutube.isChecked != prefs.youtubeTvMode
             prefs.youtubeTvMode = modeYoutube.isChecked
+            prefs.cloudEnabled = cloud.isChecked
+            CloudSync.start(this)
+            setupQr()
             prefs.barName = barName.text.toString()
             prefs.apiKey = apiKey.text.toString()
             prefs.receiverAppId = receiverId.text.toString()
@@ -161,6 +190,7 @@ class MainActivity : AppCompatActivity() {
             prefs.apiKey.isBlank() -> "⚠ Falta a chave da API do YouTube. Sem ela os clientes não conseguem adicionar músicas."
             !pm.isIgnoringBatteryOptimizations(packageName) ->
                 "⚠ A economia de bateria pode desligar o jukebox em segundo plano. Libere em Configurações → Apps → Jukebox → Bateria → Sem restrições."
+            prefs.cloudEnabled && !CloudSync.status.startsWith("online") -> "Nuvem: ${CloudSync.status}"
             else -> "Pode minimizar o app. Ele continua funcionando enquanto a notificação \"Jukebox ativo\" estiver aparecendo. Deixe o aparelho carregando e no mesmo Wi-Fi dos clientes."
         }
     }

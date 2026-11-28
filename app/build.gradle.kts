@@ -11,8 +11,8 @@ android {
         applicationId = "com.pocoloco.jukebox"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.7"
+        versionCode = 30
+        versionName = "3.0"
     }
 
     signingConfigs {
