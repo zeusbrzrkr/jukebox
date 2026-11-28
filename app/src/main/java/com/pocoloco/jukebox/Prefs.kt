@@ -35,6 +35,6 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("partyCode", v).apply()
 
     var barName: String
-        get() = sp.getString("barName", "1 Poço Loco") ?: "1 Poço Loco"
+        get() = sp.getString("barName", "1 Poco Loco") ?: "1 Poco Loco"
         set(v) = sp.edit().putString("barName", v.trim()).apply()
 }
