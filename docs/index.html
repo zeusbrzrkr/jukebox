@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jukebox</title>
+<style>
+  :root { --bg:#12100e; --card:#1f1b17; --line:#2f2924; --txt:#f5efe8; --mut:#a8998a; --acc:#f59e0b; --acc2:#c2410c; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding-bottom:40px; }
+  header { padding:18px 16px 10px; position:sticky; top:0; background:linear-gradient(var(--bg) 85%, transparent); z-index:5; }
+  h1 { margin:0 0 10px; font-size:22px; letter-spacing:.2px; display:flex; align-items:center; gap:12px; }
+  h1 .logo { height:54px; filter:invert(1); flex:none; }
+  .ver { text-align:center; color:#5d5147; font-size:12px; margin-top:28px; }
+  h1 small { color:var(--acc); font-weight:600; font-size:13px; display:block; text-transform:uppercase; letter-spacing:1.5px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:1.2px; color:var(--mut); margin:22px 16px 8px; }
+  form { display:flex; gap:8px; }
+  input { flex:1; min-width:0; background:var(--card); border:1px solid var(--line); color:var(--txt); border-radius:12px; padding:12px 14px; font-size:16px; }
+  input:focus { outline:2px solid var(--acc); border-color:transparent; }
+  button { background:var(--acc); color:#1a1206; border:0; border-radius:12px; padding:12px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+  button.ghost { background:var(--card); color:var(--txt); border:1px solid var(--line); }
+  button.small { padding:8px 11px; font-size:14px; border-radius:10px; }
+  button:disabled { opacity:.5; }
+  .name { margin-top:8px; display:flex; gap:8px; align-items:center; color:var(--mut); font-size:14px; }
+  .name input { padding:8px 12px; font-size:15px; }
+  .list { margin:0 12px; }
+  .item { display:flex; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:8px; margin-bottom:8px; }
+  .item img { width:96px; height:54px; object-fit:cover; border-radius:8px; flex:none; background:#000; }
+  .meta { flex:1; min-width:0; }
+  .t { font-weight:600; font-size:15px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .s { color:var(--mut); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .now { margin:0 12px; background:linear-gradient(135deg,#3a1d0b,#1f1b17); border:1px solid #5a3415; border-radius:16px; padding:12px; display:flex; gap:12px; align-items:center; }
+  .now img { width:120px; height:68px; object-fit:cover; border-radius:10px; flex:none; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; color:#1a1206; background:var(--acc); border-radius:6px; padding:1px 6px; margin-bottom:4px; }
+  .empty { color:var(--mut); margin:0 16px; font-size:15px; }
+  .admin { margin:0 12px; display:flex; gap:8px; flex-wrap:wrap; }
+  .actions { display:flex; gap:4px; flex:none; }
+  .pos { color:var(--acc); font-weight:700; width:22px; text-align:center; flex:none; }
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%) translateY(120px); background:#fff; color:#111; padding:12px 18px; border-radius:12px; font-weight:600; transition:transform .25s; max-width:90vw; text-align:center; z-index:20; box-shadow:0 10px 30px #0008; }
+  #toast.show { transform:translateX(-50%) translateY(0); }
+  #toast.err { background:var(--bad); color:#fff; }
+  .offline { margin:8px 12px 0; padding:8px 12px; border-radius:10px; background:#3b1111; color:#fecaca; font-size:14px; display:none; }
+  #login { margin:16px; display:none; }
+  .player { margin:10px 12px 0; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
+  .bar { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .bar input[type=range] { flex:1; padding:0; accent-color:var(--acc); background:transparent; border:0; height:28px; }
+  .ctrls { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:8px; }
+  .ctrls button { background:transparent; color:var(--txt); border:1px solid var(--line); border-radius:50%; width:52px; height:52px; padding:0; font-size:20px; }
+  .ctrls button.big { width:68px; height:68px; font-size:28px; background:var(--acc); color:#1a1206; border:0; }
+  .handle { touch-action:none; cursor:grab; color:var(--mut); font-size:24px; padding:10px 8px; user-select:none; -webkit-user-select:none; flex:none; }
+  .item.dragging { position:fixed; z-index:30; margin:0; box-shadow:0 14px 40px #000c; border-color:var(--acc); pointer-events:none; opacity:.96; }
+  .placeholder { border:2px dashed var(--acc); border-radius:14px; margin-bottom:8px; background:#f59e0b14; }
+  body.drag-active { user-select:none; -webkit-user-select:none; overflow-anchor:none; }
+  .ctrls button.txt { font-size:13px; font-weight:800; }
+</style>
+</head>
+<body>
+<header>
+  <h1><img class="logo" src="logo.png" alt="" onerror="this.remove()"><span><small id="mode">Jukebox</small><span id="bar">Peça sua música</span></span></h1>
+  <form id="searchForm" autocomplete="off">
+    <input id="q" type="search" placeholder="Música ou artista (ou cole um link)" enterkeyhint="search">
+    <button type="submit">Buscar</button>
+  </form>
+  <div class="name">Seu nome: <input id="name" maxlength="24" placeholder="opcional"></div>
+</header>
+
+<div id="login">
+  <form id="loginForm"><input id="pw" type="password" placeholder="Senha do dono"><button>Entrar</button></form>
+</div>
+
+<div id="resultsBox" style="display:none">
+  <h2>Resultados</h2>
+  <div class="list" id="results"></div>
+</div>
+
+<div class="offline" id="offline">A TV não está conectada agora. As músicas ficam na fila e tocam quando conectar.</div>
+
+<h2>Tocando agora</h2>
+<div id="now"></div>
+
+<div id="adminBox" style="display:none">
+  <div class="player">
+    <div class="bar"><span id="tCur">0:00</span><input id="seek" type="range" min="0" max="0" step="1" value="0"><span id="tLen">0:00</span></div>
+    <div class="ctrls">
+      <button id="aPrev" title="Anterior">⏮</button>
+      <button id="aBack" class="txt" title="Voltar 10s">-10</button>
+      <button id="aPause" class="big" title="Play/Pausa">⏸</button>
+      <button id="aFwd" class="txt" title="Avançar 10s">+10</button>
+      <button id="aSkip" title="Próxima">⏭</button>
+    </div>
+  </div>
+  <div class="admin" style="margin-top:10px"><button id="aClear" class="ghost small">🗑 Limpar fila</button></div>
+</div>
+
+<h2>A seguir</h2>
+<div class="list" id="queue"></div>
+
+<div class="ver" id="ver"></div>
+<div id="toast"></div>
+
+<script>
+// Modo nuvem: página aberta pelo link ...github.io/jukebox/?festa=CODIGO
+const qp = new URLSearchParams(location.search);
+const FESTA = (qp.get('festa') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const CLOUD = !!FESTA;
+const DB = 'https://jukebox1pocoloco-default-rtdb.firebaseio.com/festas/' + FESTA;
+const isAdmin = CLOUD ? qp.get('admin') === '1' : location.pathname === '/admin';
+if (!CLOUD && location.hostname.endsWith('github.io')) {
+  document.body.innerHTML = '<p style="padding:40px 20px;font-size:20px;text-align:center">🎶 Escaneie o QR code da festa para pedir músicas.</p>';
+  throw new Error('sem código da festa');
+}
+let pw = sessionStorage.getItem('pw') || '';
+let state = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = s => { s = +s || 0; if (!s) return ''; const m = Math.floor(s/60), r = String(s%60).padStart(2,'0'); return m >= 60 ? `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}:${r}` : `${m}:${r}`; };
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3200);
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function sha256(txt) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Nuvem: o pedido vai para o Firebase; o celular do Jukebox executa e devolve a resposta.
+async function cloudApi(path, params) {
+  if (path === '/api/state') {
+    const r = await fetch(DB + '/state.json', { cache: 'no-store' });
+    const j = await r.json();
+    if (!j) throw new Error('Festa não encontrada. Confira o QR code.');
+    if (j.updatedAt && Date.now() - j.updatedAt > 90000) { j.offline = true; j.connected = false; }
+    return j;
+  }
+  params = { ...params };
+  if ('pw' in params) { params.pwh = await sha256(params.pw + ':' + FESTA); delete params.pw; }
+  for (const k in params) params[k] = String(params[k]);
+  let name;
+  try {
+    const r = await fetch(DB + '/cmds.json', { method: 'POST', body: JSON.stringify({ path, params, at: { '.sv': 'timestamp' } }) });
+    if (!r.ok) throw 0;
+    name = (await r.json()).name;
+  } catch (e) { throw new Error('Sem conexão com a internet.'); }
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30000) {
+    await sleep(700);
+    try {
+      const res = await (await fetch(DB + '/results/' + name + '.json', { cache: 'no-store' })).json();
+      if (res) {
+        fetch(DB + '/results/' + name + '.json', { method: 'DELETE' });
+        if (res.code !== 200) throw Object.assign(new Error((res.body && res.body.error) || 'Erro'), { status: res.code });
+        return res.body;
+      }
+    } catch (e) { if (e.status) throw e; }
+  }
+  fetch(DB + '/cmds/' + name + '.json', { method: 'DELETE' });
+  throw new Error('O Jukebox não respondeu. O celular dele está ligado e com internet?');
+}
+
+async function api(path, params = {}, method = 'GET') {
+  if (CLOUD) return cloudApi(path, params);
+  const qs = new URLSearchParams(params).toString();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 35000);
+  let r;
+  try { r = await fetch(path + (qs ? '?' + qs : ''), { method, signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'Demorou demais. Tente de novo.' : 'Sem conexão com o aparelho do bar. Você está no Wi-Fi do bar?'); }
+  finally { clearTimeout(timer); }
+  const j = await r.json().catch(() => ({ error: 'Resposta inválida' }));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Erro'), { status: r.status });
+  return j;
+}
+
+$('#name').value = localStorage.getItem('name') || '';
+$('#name').addEventListener('change', e => localStorage.setItem('name', e.target.value.trim()));
+
+$('#searchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('#q').value.trim(); if (!q) return;
+  $('#q').blur();
+  const box = $('#results'); $('#resultsBox').style.display = '';
+  box.innerHTML = '<p class="empty">Buscando…</p>';
+  try {
+    const { results } = await api('/api/search', { q });
+    if (!results.length) { box.innerHTML = '<p class="empty">Nada encontrado. Tente outro nome.</p>'; return; }
+    box.innerHTML = results.map(v => `
+      <div class="item">
+        <img src="${esc(v.thumb)}" alt="" loading="lazy">
+        <div class="meta"><div class="t">${esc(v.title)}</div><div class="s">${esc(v.channel)} ${v.duration ? '· ' + fmt(v.duration) : ''}</div></div>
+        <button class="small" data-id="${esc(v.videoId)}">+ Fila</button>
+      </div>`).join('');
+  } catch (err) { box.innerHTML = `<p class="empty">${esc(err.message)}</p>`; }
+});
+
+$('#results').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  b.disabled = true;
+  try {
+    const j = await api('/api/add', { videoId: b.dataset.id, name: $('#name').value.trim() }, 'POST');
+    render(j);
+    toast(j.position === 0 ? 'Vai tocar agora! 🎶' : `Adicionada! Posição ${j.position} na fila`);
+    b.textContent = '✓';
+  } catch (err) { toast(err.message, true); b.disabled = false; }
+});
+
+function render(s) {
+  state = s;
+  if (drag) { pendingRender = s; return; }
+  if (s.version) $('#ver').textContent = 'versão ' + s.version;
+  if (s.barName) { $('#bar').textContent = s.barName; document.title = s.barName + ' · Jukebox'; }
+  $('#offline').textContent = s.offline
+    ? 'O celular do Jukebox está sem internet ou desligado. Os pedidos voltam a funcionar quando ele reconectar.'
+    : 'A TV não está conectada agora. As músicas ficam na fila e tocam quando conectar.';
+  $('#offline').style.display = s.connected ? 'none' : 'block';
+  const c = s.current;
+  $('#now').innerHTML = c ? `
+    <div class="now"><img src="${esc(c.thumb)}" alt="">
+      <div class="meta"><span class="badge">${s.paused ? 'PAUSADO' : 'AO VIVO'}</span>
+      <div class="t">${esc(c.title)}</div><div class="s">pedida por ${esc(c.addedBy)}</div></div></div>`
+    : '<p class="empty">Nada tocando. Que tal começar? ☝️</p>';
+  $('#aPause').textContent = s.paused ? '▶' : '⏸';
+  syncProgress(s);
+  $('#queue').innerHTML = s.queue.length ? s.queue.map((t, i) => `
+    <div class="item" data-id="${t.id}"><span class="pos">${i + 1}</span>
+      <img src="${esc(t.thumb)}" alt="" loading="lazy">
+      <div class="meta"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.addedBy)} ${t.duration ? '· ' + fmt(t.duration) : ''}</div></div>
+      ${isAdmin && pw ? `<div class="actions">
+        <button class="small ghost" data-a="top" data-id="${t.id}" title="Tocar a seguir">⤒</button>
+        <button class="small ghost" data-a="remove" data-id="${t.id}" title="Remover">✕</button></div>
+        <div class="handle" data-id="${t.id}" title="Arraste para mudar a posição">☰</div>` : ''}
+    </div>`).join('') : '<p class="empty">Fila vazia.</p>';
+}
+
+// Barra de progresso: usa a última posição informada e avança sozinha entre as atualizações.
+let prog = { pos: 0, len: 0, at: 0, paused: true, has: false }, seeking = false;
+function syncProgress(s) {
+  prog = { pos: +s.position || 0, len: +s.length || 0, at: Date.now(), paused: !!s.paused || !s.current, has: !!s.current };
+  tickProgress();
+}
+function tickProgress() {
+  if (!isAdmin || seeking) return;
+  let pos = prog.pos + (prog.paused ? 0 : (Date.now() - prog.at) / 1000);
+  if (prog.len) pos = Math.min(pos, prog.len);
+  const sk = $('#seek');
+  sk.max = Math.max(1, Math.floor(prog.len)); sk.value = Math.floor(pos); sk.disabled = !prog.has;
+  $('#tCur').textContent = fmt(Math.floor(pos)) || '0:00';
+  $('#tLen').textContent = fmt(Math.floor(prog.len)) || '0:00';
+}
+setInterval(tickProgress, 500);
+
+// ---- Arrastar para reordenar (painel do dono) ----
+let drag = null, pendingRender = null;
+
+$('#queue').addEventListener('pointerdown', e => {
+  const h = e.target.closest('.handle');
+  if (!h || !isAdmin || !pw || drag) return;
+  e.preventDefault();
+  const item = h.closest('.item');
+  const r = item.getBoundingClientRect();
+  const ph = document.createElement('div');
+  ph.className = 'placeholder';
+  ph.style.height = r.height + 'px';
+  item.after(ph);
+  item.classList.add('dragging');
+  item.style.left = r.left + 'px';
+  item.style.width = r.width + 'px';
+  item.style.top = r.top + 'px';
+  document.body.classList.add('drag-active');
+  drag = { item, ph, id: item.dataset.id, offY: e.clientY - r.top, y: e.clientY, from: [...$('#queue').querySelectorAll('.item')].indexOf(item) };
+  if (navigator.vibrate) navigator.vibrate(15);
+  requestAnimationFrame(autoScroll);
+});
+
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  e.preventDefault();
+  drag.y = e.clientY;
+  placeDrag();
+}, { passive: false });
+
+function placeDrag() {
+  drag.item.style.top = (drag.y - drag.offY) + 'px';
+  const others = [...$('#queue').querySelectorAll('.item:not(.dragging)')];
+  const before = others.find(el => { const b = el.getBoundingClientRect(); return drag.y < b.top + b.height / 2; });
+  if (before) { if (drag.ph.nextElementSibling !== before) before.before(drag.ph); }
+  else if (others.length) { const last = others[others.length - 1]; if (last.nextElementSibling !== drag.ph) last.after(drag.ph); }
+}
+
+function autoScroll() {
+  if (!drag) return;
+  const edge = 90, h = window.innerHeight;
+  let dy = 0;
+  if (drag.y < edge) dy = -Math.ceil((edge - drag.y) / 6);
+  else if (drag.y > h - edge) dy = Math.ceil((drag.y - (h - edge)) / 6);
+  if (dy) { window.scrollBy(0, dy); placeDrag(); }
+  requestAnimationFrame(autoScroll);
+}
+
+function endDrag(cancel) {
+  if (!drag) return;
+  const { item, ph, id, from } = drag;
+  const to = [...$('#queue').children].filter(el => el === ph || (el.classList.contains('item') && el !== item)).indexOf(ph);
+  ph.replaceWith(item);
+  item.classList.remove('dragging');
+  item.style.left = item.style.width = item.style.top = '';
+  document.body.classList.remove('drag-active');
+  drag = null;
+  [...$('#queue').querySelectorAll('.pos')].forEach((el, i) => el.textContent = i + 1);
+  if (!cancel && to >= 0 && to !== from) admin('moveTo', { id, pos: to });
+  else if (pendingRender) render(pendingRender);
+  pendingRender = null;
+}
+window.addEventListener('pointerup', () => endDrag(false));
+window.addEventListener('pointercancel', () => endDrag(true));
+
+async function poll() {
+  try { render(await api('/api/state')); } catch (e) {}
+}
+
+async function admin(cmd, extra = {}) {
+  try { render(await api('/api/admin/' + cmd, { pw, ...extra }, 'POST')); }
+  catch (err) {
+    if (err.status === 401) { pw = ''; sessionStorage.removeItem('pw'); showLogin(); }
+    toast(err.message, true);
+  }
+}
+
+function showLogin() { $('#login').style.display = 'block'; $('#adminBox').style.display = 'none'; }
+
+if (isAdmin) {
+  $('#mode').textContent = 'Painel do dono';
+  if (!pw) showLogin(); else $('#adminBox').style.display = '';
+  $('#loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    pw = $('#pw').value;
+    try {
+      await api('/api/admin/check', { pw }, 'POST');
+      sessionStorage.setItem('pw', pw);
+      $('#login').style.display = 'none'; $('#adminBox').style.display = ''; poll();
+    } catch (err) { pw = ''; toast(err.message, true); }
+  });
+  $('#aPause').onclick = () => admin(state && state.paused ? 'resume' : 'pause');
+  $('#aSkip').onclick = () => admin('skip');
+  $('#aPrev').onclick = () => admin('prev');
+  $('#aBack').onclick = () => admin('back10');
+  $('#aFwd').onclick = () => admin('fwd10');
+  const sk = $('#seek');
+  sk.addEventListener('input', () => { seeking = true; $('#tCur').textContent = fmt(sk.value) || '0:00'; });
+  sk.addEventListener('change', () => { seeking = false; admin('seek', { t: sk.value }); });
+  $('#aClear').onclick = () => { if (confirm('Limpar toda a fila?')) admin('clear'); };
+  $('#queue').addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (b) admin(b.dataset.a, { id: b.dataset.id });
+  });
+}
+
+poll();
+setInterval(poll, isAdmin ? 2500 : 4000);
+</script>
+</body>
+</html>
