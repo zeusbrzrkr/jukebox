@@ -14,6 +14,12 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
     private val appContext = context.applicationContext
     private val prefs = Prefs(appContext)
     private val yt = YouTubeApi { prefs.apiKey }
+    companion object {
+        @Volatile var lastError: String = "nenhum"
+    }
+
+    private val logo: ByteArray by lazy { appContext.assets.open("web/logo.png").use { it.readBytes() } }
+
     private val indexHtml: String by lazy {
         appContext.assets.open("web/index.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
@@ -25,6 +31,10 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
         return try {
             when {
                 uri == "/" || uri == "/admin" -> html(indexHtml)
+
+                uri == "/logo.png" -> NanoHTTPD.newFixedLengthResponse(
+                    Response.Status.OK, "image/png", java.io.ByteArrayInputStream(logo), logo.size.toLong()
+                ).apply { addHeader("Cache-Control", "max-age=86400") }
 
                 uri == "/api/state" -> json(QueueManager.toJson())
 
@@ -78,6 +88,7 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
             error(Response.Status.BAD_REQUEST, e.message ?: "Erro.")
         } catch (e: Exception) {
             Log.e("JukeboxServer", "Erro em $uri", e)
+            lastError = "v$APP_VERSION em $uri: " + Log.getStackTraceString(e).take(1500)
             error(Response.Status.INTERNAL_ERROR, "Erro: ${e.message}")
         }
     }
@@ -85,6 +96,9 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
     /** Abra http://IP:8080/api/diag para ver o que está falhando. */
     private fun diagnose(): JSONObject {
         val o = JSONObject()
+        o.put("versao", APP_VERSION)
+        o.put("tvConectada", CastBridge.isConnected())
+        o.put("ultimoErro", lastError)
         o.put("chaveConfigurada", prefs.apiKey.isNotBlank())
         o.put("chaveComecaComAIza", prefs.apiKey.startsWith("AIza"))
         val t0 = System.currentTimeMillis()

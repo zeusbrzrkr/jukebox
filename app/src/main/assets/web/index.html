@@ -9,7 +9,9 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding-bottom:40px; }
   header { padding:18px 16px 10px; position:sticky; top:0; background:linear-gradient(var(--bg) 85%, transparent); z-index:5; }
-  h1 { margin:0 0 10px; font-size:22px; letter-spacing:.2px; }
+  h1 { margin:0 0 10px; font-size:22px; letter-spacing:.2px; display:flex; align-items:center; gap:12px; }
+  h1 .logo { height:54px; filter:invert(1); flex:none; }
+  .ver { text-align:center; color:#5d5147; font-size:12px; margin-top:28px; }
   h1 small { color:var(--acc); font-weight:600; font-size:13px; display:block; text-transform:uppercase; letter-spacing:1.5px; }
   h2 { font-size:14px; text-transform:uppercase; letter-spacing:1.2px; color:var(--mut); margin:22px 16px 8px; }
   form { display:flex; gap:8px; }
@@ -54,7 +56,7 @@
 </head>
 <body>
 <header>
-  <h1><small id="mode">Jukebox</small><span id="bar">Peça sua música</span></h1>
+  <h1><img class="logo" src="/logo.png" alt="" onerror="this.remove()"><span><small id="mode">Jukebox</small><span id="bar">Peça sua música</span></span></h1>
   <form id="searchForm" autocomplete="off">
     <input id="q" type="search" placeholder="Música ou artista (ou cole um link)" enterkeyhint="search">
     <button type="submit">Buscar</button>
@@ -93,6 +95,7 @@
 <h2>A seguir</h2>
 <div class="list" id="queue"></div>
 
+<div class="ver" id="ver"></div>
 <div id="toast"></div>
 
 <script>
@@ -156,6 +159,7 @@ $('#results').addEventListener('click', async e => {
 function render(s) {
   state = s;
   if (drag) { pendingRender = s; return; }
+  if (s.version) $('#ver').textContent = 'versão ' + s.version;
   if (s.barName) { $('#bar').textContent = s.barName; document.title = s.barName + ' · Jukebox'; }
   $('#offline').style.display = s.connected ? 'none' : 'block';
   const c = s.current;

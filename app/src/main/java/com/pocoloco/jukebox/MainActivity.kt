@@ -136,7 +136,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        castStatus.text = if (CastBridge.isConnected()) "Chromecast: conectado ✅" else "Chromecast: desconectado (toque no ícone ➜)"
+        castStatus.text = (if (CastBridge.isConnected()) "Chromecast: conectado ✅" else "Chromecast: desconectado (toque no ícone ➜)") +
+            "\nVersão $APP_VERSION"
         val c = QueueManager.current
         val n = QueueManager.queueSize()
         nowPlaying.text = buildString {

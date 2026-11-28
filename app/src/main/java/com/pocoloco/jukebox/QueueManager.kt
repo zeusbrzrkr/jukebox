@@ -188,6 +188,7 @@ object QueueManager {
         queue.forEach { arr.put(it.toJson()) }
         return JSONObject()
             .put("barName", barName)
+            .put("version", APP_VERSION)
             .put("connected", CastBridge.isConnected())
             .put("paused", paused)
             .put("current", current?.toJson() ?: JSONObject.NULL)

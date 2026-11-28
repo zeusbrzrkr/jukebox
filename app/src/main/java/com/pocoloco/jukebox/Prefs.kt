@@ -2,6 +2,8 @@ package com.pocoloco.jukebox
 
 import android.content.Context
 
+const val APP_VERSION = "1.7"
+
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("jukebox", Context.MODE_PRIVATE)
 
