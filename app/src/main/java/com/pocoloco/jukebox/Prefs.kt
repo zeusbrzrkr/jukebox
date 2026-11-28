@@ -2,7 +2,7 @@ package com.pocoloco.jukebox
 
 import android.content.Context
 
-const val APP_VERSION = "3.0"
+const val APP_VERSION = "3.1"
 const val YOUTUBE_RECEIVER_ID = "233637DE"
 
 class Prefs(context: Context) {

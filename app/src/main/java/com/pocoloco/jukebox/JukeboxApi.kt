@@ -99,6 +99,7 @@ object JukeboxApi {
         o.put("tvConectada", CastBridge.isConnected())
         o.put("modo", if (CastBridge.tvMode) "YouTube oficial" else "tela do bar")
         o.put("youtubeTv", LoungeController.status)
+        o.put("anunciosPulados", LoungeController.adsSkipped)
         o.put("nuvem", CloudSync.status)
         o.put("ultimoErro", lastError)
         o.put("chaveConfigurada", prefs.apiKey.isNotBlank())

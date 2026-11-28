@@ -46,6 +46,14 @@ object LoungeController {
     @Volatile var status: String = "desligado"
         private set
 
+    // Anúncios: pula assim que der e deixa sem som enquanto tocam.
+    @Volatile private var adActive = false
+    @Volatile private var adMuted = false
+    @Volatile private var lastSkipAt = 0L
+    @Volatile private var volume = "100"
+    @Volatile var adsSkipped = 0
+        private set
+
     fun isReady() = sid != null
 
     // ------------------------------------------------------------------ conexão
@@ -74,6 +82,8 @@ object LoungeController {
         sid = null; gsession = null; screenId = null
         status = "desligado"
         tvVideoId = ""
+        adActive = false
+        adMuted = false
     }
 
     private fun refreshToken() {
@@ -184,6 +194,12 @@ object LoungeController {
                     "S" -> gsession = body.optString(1)
                     "nowPlaying" -> onNowPlaying(data as? JSONObject ?: JSONObject())
                     "onStateChange" -> onStateChange(data as? JSONObject ?: JSONObject())
+                    "onAdStateChange", "adPlaying" -> onAd(name, data as? JSONObject ?: JSONObject())
+                    "onVolumeChanged" -> {
+                        val d = data as? JSONObject
+                        // Só guarda o volume "real" (fora de anúncio), para restaurar depois.
+                        if (d != null && !adMuted) d.optString("volume").takeIf { it.isNotEmpty() }?.let { volume = it }
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "evento", e)
@@ -191,7 +207,43 @@ object LoungeController {
         }
     }
 
+    private fun onAd(name: String, d: JSONObject) {
+        val ended = name == "onAdStateChange" && d.optString("adState") == "0"
+        if (ended) {
+            adActive = false
+            if (adMuted) async { setMuted(false) }
+            return
+        }
+        adActive = true
+        if (d.optString("isSkipEnabled") == "true") {
+            val now = System.currentTimeMillis()
+            if (now - lastSkipAt > 1500) {
+                lastSkipAt = now
+                adsSkipped++
+                async { command("skipAd", retry = false) }
+            }
+        } else if (!adMuted) {
+            async { setMuted(true) }
+        }
+        // Enquanto o botão "Pular" não libera, tenta de novo daqui a pouco (alguns aparelhos não avisam).
+        if (d.optString("isSkipEnabled") != "true") {
+            Thread {
+                Thread.sleep(5500)
+                if (adActive && System.currentTimeMillis() - lastSkipAt > 4000) {
+                    lastSkipAt = System.currentTimeMillis()
+                    async { runCatching { command("skipAd", retry = false) } }
+                }
+            }.start()
+        }
+    }
+
+    private fun setMuted(mute: Boolean) {
+        adMuted = mute
+        command("setVolume", mapOf("volume" to volume, "muted" to mute.toString()), retry = false)
+    }
+
     private fun onNowPlaying(d: JSONObject) {
+        if (adActive) return
         val vid = d.optString("videoId", "")
         tvVideoId = vid
         val cur = QueueManager.current
@@ -205,6 +257,7 @@ object LoungeController {
     }
 
     private fun onStateChange(d: JSONObject) {
+        if (adActive) return
         val state = d.optString("state")
         val cur = QueueManager.current
         if (state == "0" && cur != null && System.currentTimeMillis() - lastPlayCmdAt > 5000) {
