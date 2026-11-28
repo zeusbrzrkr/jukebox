@@ -90,6 +90,25 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
+        <RadioGroup
+            android:id="@+id/modeGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/modeYoutube"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="TV: app oficial do YouTube (usa sua conta da TV)" />
+
+            <RadioButton
+                android:id="@+id/modeBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="TV: tela do bar (QR code e fila na TV)" />
+        </RadioGroup>
+
         <EditText
             android:id="@+id/barName"
             android:layout_width="match_parent"

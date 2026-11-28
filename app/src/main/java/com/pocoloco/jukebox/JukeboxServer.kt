@@ -98,6 +98,8 @@ class JukeboxServer(context: Context, port: Int) : NanoHTTPD(port) {
         val o = JSONObject()
         o.put("versao", APP_VERSION)
         o.put("tvConectada", CastBridge.isConnected())
+        o.put("modo", if (CastBridge.tvMode) "YouTube oficial" else "tela do bar")
+        o.put("youtubeTv", LoungeController.status)
         o.put("ultimoErro", lastError)
         o.put("chaveConfigurada", prefs.apiKey.isNotBlank())
         o.put("chaveComecaComAIza", prefs.apiKey.startsWith("AIza"))

@@ -57,6 +57,12 @@
 
 ---
 
+## Modos da TV (configurações do app)
+- **App oficial do YouTube (padrão):** a TV abre o app do YouTube e o Jukebox o controla como um controle remoto. A TV mostra a tela normal do YouTube, sem o QR code (use o QR do celular ou imprima). Para tentar usar sua conta **Premium**: primeiro transmita qualquer vídeo pelo app do YouTube logado na sua conta, depois conecte o Jukebox ao Chromecast. Usa um protocolo não oficial do YouTube, que pode mudar.
+- **Tela do bar:** a TV mostra a tela própria (logo, QR code, próximas músicas). Precisa do ID do Cast registrado (passo 4).
+
+Para trocar de modo: escolha nas configurações, toque em Salvar, desligue o jukebox pela notificação e abra o app de novo.
+
 ## Para usar no dia a dia
 - O aparelho do bar precisa ficar **carregando** e no **mesmo Wi-Fi dos clientes**. Pode minimizar o app: ele segue funcionando enquanto a notificação "Jukebox ativo" aparecer. Em Configurações → Apps → Jukebox → Bateria, escolha **Sem restrições**.
 - ⚠ **Wi-Fi de visitantes:** muitos roteadores isolam os aparelhos da rede de visitantes ("isolamento de AP" ou "client isolation"). Se os clientes escanearem o QR e a página não abrir, coloque o aparelho do bar e o Chromecast na mesma rede dos clientes e desligue esse isolamento no roteador.

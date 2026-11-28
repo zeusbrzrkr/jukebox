@@ -2,7 +2,8 @@ package com.pocoloco.jukebox
 
 import android.content.Context
 
-const val APP_VERSION = "1.7"
+const val APP_VERSION = "2.0"
+const val YOUTUBE_RECEIVER_ID = "233637DE"
 
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("jukebox", Context.MODE_PRIVATE)
@@ -18,6 +19,11 @@ class Prefs(context: Context) {
     var adminPassword: String
         get() = sp.getString("adminPassword", "1234") ?: "1234"
         set(v) = sp.edit().putString("adminPassword", v.trim()).apply()
+
+    /** true = controla o app oficial do YouTube na TV; false = tela própria do bar. */
+    var youtubeTvMode: Boolean
+        get() = sp.getBoolean("youtubeTvMode", true)
+        set(v) = sp.edit().putBoolean("youtubeTvMode", v).apply()
 
     var barName: String
         get() = sp.getString("barName", "1 Poço Loco") ?: "1 Poço Loco"

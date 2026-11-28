@@ -15,6 +15,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Conversa com a página receptora que roda no Chromecast. */
 object CastBridge {
     const val NS = "urn:x-cast:com.pocoloco.jukebox"
+    const val YT_NS = "urn:x-cast:com.google.youtube.mdx"
+
+    /** Modo "YouTube oficial": a TV roda o app do YouTube e controlamos via Lounge. */
+    @Volatile var tvMode = false
+    @Volatile private var screenRequests = 0
     private const val TAG = "CastBridge"
 
     private val main = Handler(Looper.getMainLooper())
@@ -46,28 +51,40 @@ object CastBridge {
     fun init(context: Context) {
         if (initialized) return
         initialized = true
+        tvMode = Prefs(context).youtubeTvMode
         val sm = CastContext.getSharedInstance(context.applicationContext).sessionManager
         sm.addSessionManagerListener(sessionListener, CastSession::class.java)
         sm.currentCastSession?.let { bind(it) }
     }
 
-    fun isConnected(): Boolean = connected
+    fun isConnected(): Boolean = connected && (!tvMode || LoungeController.isReady())
 
     private fun bind(s: CastSession) {
         session = s
         connected = true
-        try {
-            s.setMessageReceivedCallbacks(NS, Cast.MessageReceivedCallback { _, _, msg -> onMessage(msg) })
-        } catch (e: Exception) {
-            Log.e(TAG, "Falha ao registrar canal", e)
+        if (tvMode) {
+            try {
+                s.setMessageReceivedCallbacks(YT_NS, Cast.MessageReceivedCallback { _, _, msg -> onYtMessage(msg) })
+            } catch (e: Exception) {
+                Log.e(TAG, "Falha ao registrar canal do YouTube", e)
+            }
+            screenRequests = 0
+            requestScreenId()
+        } else {
+            try {
+                s.setMessageReceivedCallbacks(NS, Cast.MessageReceivedCallback { _, _, msg -> onMessage(msg) })
+            } catch (e: Exception) {
+                Log.e(TAG, "Falha ao registrar canal", e)
+            }
+            send(JSONObject().put("type", "hello"))
         }
-        send(JSONObject().put("type", "hello"))
         statusListeners.forEach { runCatching { it() } }
     }
 
     private fun unbind() {
         session = null
         connected = false
+        if (tvMode) LoungeController.disconnect()
         statusListeners.forEach { runCatching { it() } }
     }
 
@@ -82,7 +99,27 @@ object CastBridge {
         }
     }
 
+    /** Pede ao app do YouTube na TV o "screenId", necessário para controlá-lo. Tenta algumas vezes. */
+    private fun requestScreenId() {
+        main.post {
+            val s = session ?: return@post
+            if (LoungeController.isReady() || screenRequests >= 6) return@post
+            screenRequests++
+            runCatching { s.sendMessage(YT_NS, JSONObject().put("type", "getMdxSessionStatus").toString()) }
+            main.postDelayed({ requestScreenId() }, 3000)
+        }
+    }
+
+    private fun onYtMessage(msg: String) {
+        val o = runCatching { JSONObject(msg) }.getOrNull() ?: return
+        if (o.optString("type") == "mdxSessionStatus") {
+            val id = o.optJSONObject("data")?.optString("screenId").orEmpty()
+            if (id.isNotEmpty()) LoungeController.connect(id)
+        }
+    }
+
     private fun send(o: JSONObject) {
+        if (tvMode) return
         main.post {
             val s = session ?: return@post
             try {
@@ -93,15 +130,15 @@ object CastBridge {
         }
     }
 
-    fun play(t: Track) = send(
+    fun play(t: Track) = if (tvMode) LoungeController.play(t.videoId) else send(
         JSONObject().put("type", "play").put("videoId", t.videoId)
             .put("title", t.title).put("channel", t.channel).put("addedBy", t.addedBy)
     )
 
-    fun stop() = send(JSONObject().put("type", "stop"))
-    fun pause() = send(JSONObject().put("type", "pause"))
-    fun resume() = send(JSONObject().put("type", "resume"))
-    fun seek(sec: Double) = send(JSONObject().put("type", "seek").put("t", sec))
+    fun stop() = if (tvMode) LoungeController.stop() else send(JSONObject().put("type", "stop"))
+    fun pause() = if (tvMode) LoungeController.pause() else send(JSONObject().put("type", "pause"))
+    fun resume() = if (tvMode) LoungeController.resume() else send(JSONObject().put("type", "resume"))
+    fun seek(sec: Double) = if (tvMode) LoungeController.seek(sec) else send(JSONObject().put("type", "seek").put("t", sec))
 
     fun sendInfo(now: Track?, upNext: List<Track>, barName: String) {
         val next = JSONArray()

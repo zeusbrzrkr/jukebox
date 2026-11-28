@@ -8,7 +8,8 @@ import com.google.android.gms.cast.framework.SessionProvider
 
 class CastOptionsProvider : OptionsProvider {
     override fun getCastOptions(context: Context): CastOptions {
-        val appId = Prefs(context).receiverAppId.ifBlank {
+        val prefs = Prefs(context)
+        val appId = if (prefs.youtubeTvMode) YOUTUBE_RECEIVER_ID else prefs.receiverAppId.ifBlank {
             // Sem ID configurado, usa o receptor padrão só para o botão aparecer.
             CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
         }

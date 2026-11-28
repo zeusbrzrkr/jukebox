@@ -116,19 +116,24 @@ class MainActivity : AppCompatActivity() {
         val apiKey = findViewById<EditText>(R.id.apiKey)
         val receiverId = findViewById<EditText>(R.id.receiverId)
         val adminPw = findViewById<EditText>(R.id.adminPw)
+        val modeYoutube = findViewById<android.widget.RadioButton>(R.id.modeYoutube)
+        val modeBar = findViewById<android.widget.RadioButton>(R.id.modeBar)
+        if (prefs.youtubeTvMode) modeYoutube.isChecked = true else modeBar.isChecked = true
         barName.setText(prefs.barName)
         apiKey.setText(prefs.apiKey)
         receiverId.setText(prefs.receiverAppId)
         adminPw.setText(prefs.adminPassword)
 
         findViewById<Button>(R.id.btnSave).setOnClickListener {
-            val idChanged = receiverId.text.toString().trim().uppercase() != prefs.receiverAppId
+            val idChanged = receiverId.text.toString().trim().uppercase() != prefs.receiverAppId ||
+                modeYoutube.isChecked != prefs.youtubeTvMode
+            prefs.youtubeTvMode = modeYoutube.isChecked
             prefs.barName = barName.text.toString()
             prefs.apiKey = apiKey.text.toString()
             prefs.receiverAppId = receiverId.text.toString()
             prefs.adminPassword = adminPw.text.toString().ifBlank { "1234" }
             QueueManager.barName = prefs.barName
-            val msg = if (idChanged) "Salvo! Feche o app totalmente e abra de novo para usar o novo ID do Cast."
+            val msg = if (idChanged) "Salvo! Toque em \"Desligar jukebox\" na notificação, feche o app e abra de novo para trocar o modo da TV."
             else "Salvo!"
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             refresh()
@@ -150,7 +155,9 @@ class MainActivity : AppCompatActivity() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         hint.text = when {
             JukeboxService.startError != null -> "⚠ ${JukeboxService.startError}"
-            prefs.receiverAppId.isBlank() -> "⚠ Falta o ID do app receptor do Cast. Veja o passo 4 do guia."
+            CastBridge.tvMode && !CastBridge.isConnected() ->
+                "Modo YouTube oficial: toque no ícone de transmitir e escolha o Chromecast. Dica: para usar sua conta Premium, primeiro transmita qualquer vídeo pelo app do YouTube logado e depois conecte o Jukebox. ${LoungeController.status}"
+            !CastBridge.tvMode && prefs.receiverAppId.isBlank() -> "⚠ Falta o ID do app receptor do Cast. Veja o passo 4 do guia."
             prefs.apiKey.isBlank() -> "⚠ Falta a chave da API do YouTube. Sem ela os clientes não conseguem adicionar músicas."
             !pm.isIgnoringBatteryOptimizations(packageName) ->
                 "⚠ A economia de bateria pode desligar o jukebox em segundo plano. Libere em Configurações → Apps → Jukebox → Bateria → Sem restrições."
