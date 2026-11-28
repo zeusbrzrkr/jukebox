@@ -48,6 +48,16 @@ object LoungeController {
 
     // Anúncios: pula assim que der e deixa sem som enquanto tocam.
     @Volatile private var adActive = false
+    @Volatile private var adSeenAt = 0L
+
+    /** Considera o anúncio encerrado se a TV parar de mandar notícias dele por 45s (evita travar a fila). */
+    private fun inAd(): Boolean {
+        if (adActive && System.currentTimeMillis() - adSeenAt > 45_000) {
+            adActive = false
+            if (adMuted) async { setMuted(false) }
+        }
+        return adActive
+    }
     @Volatile private var adMuted = false
     @Volatile private var lastSkipAt = 0L
     @Volatile private var volume = "100"
@@ -215,6 +225,7 @@ object LoungeController {
             return
         }
         adActive = true
+        adSeenAt = System.currentTimeMillis()
         if (d.optString("isSkipEnabled") == "true") {
             val now = System.currentTimeMillis()
             if (now - lastSkipAt > 1500) {
@@ -243,7 +254,7 @@ object LoungeController {
     }
 
     private fun onNowPlaying(d: JSONObject) {
-        if (adActive) return
+        if (inAd()) return
         val vid = d.optString("videoId", "")
         tvVideoId = vid
         val cur = QueueManager.current
@@ -257,7 +268,7 @@ object LoungeController {
     }
 
     private fun onStateChange(d: JSONObject) {
-        if (adActive) return
+        if (inAd()) return
         val state = d.optString("state")
         val cur = QueueManager.current
         if (state == "0" && cur != null && System.currentTimeMillis() - lastPlayCmdAt > 5000) {
